@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Trp.Tests</AssemblyName>
+    <RootNamespace>Trp.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Trp.Abstractions\Trp.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Trp.Host\Trp.Host.csproj" />
+    <ProjectReference Include="..\Task.Echo\Task.Echo.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+</Project>

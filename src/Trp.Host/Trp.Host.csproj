@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>trp</AssemblyName>
+    <RootNamespace>Trp.Host</RootNamespace>
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trp.Abstractions\Trp.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trp.Tests" />
+  </ItemGroup>
+</Project>

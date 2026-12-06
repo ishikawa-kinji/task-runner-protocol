@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Trp.Abstractions/Trp.Abstractions.csproj" />
+    <Project Path="src/Trp.Host/Trp.Host.csproj" />
+  </Folder>
+  <Folder Name="/src/Tasks/">
+    <Project Path="src/Tasks/Task.PlayVideo/Task.PlayVideo.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Task.Echo/Task.Echo.csproj" />
+    <Project Path="tests/Trp.Tests/Trp.Tests.csproj" />
+  </Folder>
+</Solution>

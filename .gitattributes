@@ -1,0 +1,26 @@
+* text=auto
+
+# Quellcode & Projektdateien
+*.cs text
+*.csproj text
+*.slnx text
+*.props text
+*.pubxml text
+*.json text
+*.md text
+*.html text
+*.lua text
+
+# Windows-Skripte & Installer-Skript (CRLF für konsistentes Ausführen unter Windows)
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binärdateien
+*.exe binary
+*.dll binary
+*.pdb binary
+*.ico binary
+*.png binary
+*.bmp binary
