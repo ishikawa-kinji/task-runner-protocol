@@ -1,0 +1,17 @@
+{
+  "name": "ps_demo",
+  "description": "Manifest-gestütztes PowerShell-Plugin für den Go-Host (Parameter: name, optional verbose=1, fail=1, tag=...).",
+  "command": "powershell.exe",
+  "args": [
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "${manifestDir}\\task.ps_demo.ps1"
+  ],
+  "workingDir": "${manifestDir}",
+  "env": {
+    "TRP_DEMO_GREETING": "Grüße",
+    "TRP_DEMO_MANIFEST_DIR": "${manifestDir}"
+  }
+}

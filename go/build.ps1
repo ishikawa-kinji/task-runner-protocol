@@ -7,6 +7,10 @@
     Zielverzeichnis für den Build (Standard: <ScriptDir>\dist).
 .PARAMETER Version
     Version für den optional gebauten Installer.
+.PARAMETER IncludeCSharpExample
+    Optional: baut zusätzlich das sprachoffene C#-Beispielplugin (task.csharp_demo.exe) mit dotnet publish.
+.PARAMETER IncludeManifestExample
+    Optional: kopiert zusätzlich das PowerShell-Manifest-Beispiel (task.ps_demo.json + .ps1) nach dist\tasks\ps_demo\.
 #>
 [CmdletBinding()]
 param(
@@ -14,7 +18,10 @@ param(
     [string]$OutputDir = "",
     [string]$Version = "1.0.0",
     [switch]$RunTests,
-    [switch]$BuildInstaller
+    [switch]$BuildInstaller,
+    [switch]$IncludeCSharpExample,
+    [switch]$IncludeManifestExample,
+    [string[]]$ExtraDotnetArgs = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -68,11 +75,33 @@ try {
         }
     }
 
+    if ($IncludeCSharpExample) {
+        $csharpPluginProj = Join-Path $scriptRoot "examples\plugin-csharp\Task.CSharpDemo.csproj"
+        if (-not (Test-Path -LiteralPath $csharpPluginProj -PathType Leaf)) {
+            throw "C#-Beispielplugin nicht gefunden: $csharpPluginProj"
+        }
+
+        Write-Host "Publishe sprachoffenes C#-Beispielplugin (task.csharp_demo.exe)..." -ForegroundColor Cyan
+        & dotnet publish $csharpPluginProj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -p:AllowedReferenceRelatedFileExtensions=none -o $tasksOutDir @ExtraDotnetArgs
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet publish für Task.CSharpDemo fehlgeschlagen (Exit-Code $LASTEXITCODE)."
+        }
+    }
+
+    if ($IncludeManifestExample) {
+        $manifestSrcDir = Join-Path $scriptRoot "examples\plugin-manifest"
+        $manifestDstDir = Join-Path $tasksOutDir "ps_demo"
+        New-Item -ItemType Directory -Path $manifestDstDir -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $manifestSrcDir "task.ps_demo.json") -Destination (Join-Path $manifestDstDir "task.ps_demo.json") -Force
+        Copy-Item -LiteralPath (Join-Path $manifestSrcDir "task.ps_demo.ps1") -Destination (Join-Path $manifestDstDir "task.ps_demo.ps1") -Force
+        Write-Host "Kopiere Manifest-Beispielplugin nach $manifestDstDir..." -ForegroundColor Cyan
+    }
+
     Write-Host "`nBuild erfolgreich abgeschlossen in: $resolvedOutput" -ForegroundColor Green
     Get-ChildItem -LiteralPath $resolvedOutput -File |
         Select-Object FullName, Length |
         Format-Table -AutoSize
-    Get-ChildItem -LiteralPath $tasksOutDir -File |
+    Get-ChildItem -LiteralPath $tasksOutDir -Recurse -File |
         Select-Object FullName, Length |
         Format-Table -AutoSize
 

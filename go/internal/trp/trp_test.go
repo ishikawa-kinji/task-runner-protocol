@@ -82,6 +82,110 @@ func TestRegistrationAndPluginPaths(t *testing.T) {
 	if got := ResolvePluginPath(base, "../evil"); got != "" {
 		t.Fatalf("traversal returned %q", got)
 	}
+
+	// .exe muss auf derselben Suchstufe vor .json priorisiert werden.
+	hybridDir := filepath.Join(tasksDir, "hybrid")
+	if err := os.MkdirAll(hybridDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	jsonSub := filepath.Join(hybridDir, "task.hybrid.json")
+	exeSub := filepath.Join(hybridDir, "task.hybrid.exe")
+	_ = os.WriteFile(jsonSub, []byte(`{"command":"powershell.exe"}`), 0o644)
+	if got := ResolvePluginPath(base, "hybrid"); !strings.EqualFold(got, jsonSub) {
+		t.Fatalf("manifest fallback got %q, want %q", got, jsonSub)
+	}
+	_ = os.WriteFile(exeSub, []byte("exe"), 0o644)
+	if got := ResolvePluginPath(base, "hybrid"); !strings.EqualFold(got, exeSub) {
+		t.Fatalf("exe priority got %q, want %q", got, exeSub)
+	}
+}
+
+func TestManifestLoadingEnvMergeAndStaticDiscovery(t *testing.T) {
+	hostDir := t.TempDir()
+	manifestDir := filepath.Join(hostDir, "tasks", "script_demo")
+	if err := os.MkdirAll(manifestDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	manifestPath := filepath.Join(manifestDir, "task.script_demo.json")
+	manifestJSON := `{
+  "name": "script_demo",
+  "description": "Statische Beschreibung ohne Subprocess-Start",
+  "command": ".\\bin\\tool.exe",
+  "args": ["--root", "${hostDir}", "--here", "${manifestDir}"],
+  "workingDir": "${manifestDir}",
+  "env": {
+    "TRP_GREETING": "Hallo",
+    "TRP_ORIGIN": "${hostDir}"
+  }
+}`
+	if err := os.WriteFile(manifestPath, []byte(manifestJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := loadPluginManifest(manifestPath, hostDir)
+	if err != nil {
+		t.Fatalf("loadPluginManifest failed: %v", err)
+	}
+	wantCmd := filepath.Join(manifestDir, "bin", "tool.exe")
+	if !strings.EqualFold(m.Command, wantCmd) {
+		t.Fatalf("Command = %q, want %q", m.Command, wantCmd)
+	}
+	if !reflect.DeepEqual(m.Args, []string{"--root", cleanAbsPath(hostDir), "--here", cleanAbsPath(manifestDir)}) {
+		t.Fatalf("Args = %v", m.Args)
+	}
+	if !strings.EqualFold(m.WorkingDir, manifestDir) {
+		t.Fatalf("WorkingDir = %q, want %q", m.WorkingDir, manifestDir)
+	}
+	if m.Env["TRP_GREETING"] != "Hallo" || !strings.EqualFold(m.Env["TRP_ORIGIN"], hostDir) {
+		t.Fatalf("Env = %+v", m.Env)
+	}
+
+	merged := mergeEnv([]string{"Path=C:\\Windows", "TRP_GREETING=Old"}, map[string]string{
+		"trp_greeting": "New",
+		"EXTRA_VAR":    "42",
+	})
+	if !reflect.DeepEqual(merged, []string{"Path=C:\\Windows", "trp_greeting=New", "EXTRA_VAR=42"}) {
+		t.Fatalf("mergeEnv = %v", merged)
+	}
+
+	// Defekte Manifeste sowie dynamischer --trp-describe-Fallback testen
+	_ = os.WriteFile(filepath.Join(hostDir, "tasks", "task.bad_json.json"), []byte("{kaputt"), 0o644)
+	_ = os.WriteFile(filepath.Join(hostDir, "tasks", "task.no_cmd.json"), []byte(`{"description":"x"}`), 0o644)
+	dynScriptPath := filepath.Join(hostDir, "tasks", "dyn_describe.ps1")
+	_ = os.WriteFile(
+		dynScriptPath,
+		[]byte("if ($args[0] -eq '--trp-describe') { '{\"name\":\"ps_dyn\",\"description\":\"Dyn-Describe\"}' }\n"),
+		0o644,
+	)
+	_ = os.WriteFile(
+		filepath.Join(hostDir, "tasks", "task.ps_dyn.json"),
+		[]byte(`{
+  "command": "powershell.exe",
+  "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${manifestDir}\\dyn_describe.ps1"]
+}`),
+		0o644,
+	)
+
+	plugins := Discover(context.Background(), hostDir)
+	byName := make(map[string]PluginInfo, len(plugins))
+	for _, p := range plugins {
+		byName[p.TaskName] = p
+	}
+
+	// script_demo verweist auf nicht existierendes .\bin\tool.exe, darf aber statisch ohne Fehler entdeckt werden!
+	if sd := byName["script_demo"]; sd.Err != nil || sd.Description != "Statische Beschreibung ohne Subprocess-Start" {
+		t.Fatalf("static discovery failed: %+v", sd)
+	}
+	if bj := byName["bad_json"]; bj.Err == nil {
+		t.Fatalf("expected error for invalid JSON manifest: %+v", bj)
+	}
+	if nc := byName["no_cmd"]; nc.Err == nil {
+		t.Fatalf("expected error for missing command: %+v", nc)
+	}
+	if dyn := byName["ps_dyn"]; dyn.Err != nil || dyn.Description != "Dyn-Describe" {
+		t.Fatalf("dynamic describe fallback failed: %+v", dyn)
+	}
 }
 
 func TestAppRunInProcessWithInjectablePresenter(t *testing.T) {

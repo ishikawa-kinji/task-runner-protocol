@@ -25,6 +25,12 @@ dist/
 # Komplettes dist/-Paket bauen + Tests + Inno-Setup-Installer
 .\build.ps1 -RunTests -BuildInstaller
 
+# Optional inklusive sprachoffenem C#-Subprocess-Plugin (task.csharp_demo.exe):
+.\build.ps1 -IncludeCSharpExample -RunTests
+
+# Optional inklusive sprachneutralem PowerShell-Manifest-Beispiel (task.ps_demo.json):
+.\build.ps1 -IncludeManifestExample -RunTests
+
 # Nur Installer neu bauen
 .\installer\build-installer.ps1
 
@@ -56,3 +62,9 @@ func main() {
 	})
 }
 ```
+
+## Sprachoffene Plugins & Interpreter per Manifest (`task.<name>.json`)
+
+Da die Kommunikation ausschließlich über `--trp-describe`, `stdin`/`stdout`-JSON und `stderr` läuft, muss ein Plugin nicht in Go geschrieben sein:
+- **Kompiliertes Fremd-Binary (C#):** Ein kommentiertes `.NET-10`-Beispiel (null Abhängigkeiten) liegt unter [examples/plugin-csharp/README.md](examples/plugin-csharp/README.md).
+- **Skriptsprachen & Interpreter per Manifest (`task.<name>.json`):** Beliebige Interpreter (PowerShell, Python inkl. `.venv`, Node.js, Lua) lassen sich sprachneutral per JSON-Manifest (`name`, `description`, `command`, `args`, `workingDir`, `env` inklusive `${manifestDir}`/`${hostDir}`) einbinden — direkt lauffähig demonstriert unter [examples/plugin-manifest/README.md](examples/plugin-manifest/README.md).

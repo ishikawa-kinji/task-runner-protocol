@@ -30,8 +30,8 @@ task-runner-protocol/
 - **Stärken:** Zero-Build für neue Tasks (`.py` ablegen genügt), kleinste Codebasis; optionales *Embedded Python* (`dist\runtime\`) wird vom Installer automatisch mitgebündelt.
 
 ### 3. [Go (Subprocess)](go/README.md) — Prozessisoliert, sprachoffen & self-contained
-- **Ansatz:** Getrennte Entrypoints (`cmd/trp` für Terminal, `cmd/trpw` mit `-H=windowsgui` für Browser) nutzen ein flaches Kernpaket (`internal/trp`) mit `(T, error)` + Sentinel-Errors, `context.Context` (`signal.NotifyContext`), `io.Writer`-Logstreaming, `flag.FlagSet` und injizierbarem `Presenter`. Plugins (`tasks\task.<name>.exe`) sind eigenständige Executables, die per `stdin`/`stdout`-JSON (`pkg/trpsdk`) und `--trp-describe` kommunizieren.
-- **Stärken:** Komplett `CGO_ENABLED=0` ohne Runtime-Installation, saubere Terminal- und Browser-UX, sprachoffenes JSON-Subprocess-Protokoll.
+- **Ansatz:** Getrennte Entrypoints (`cmd/trp` für Terminal, `cmd/trpw` mit `-H=windowsgui` für Browser) nutzen ein flaches Kernpaket (`internal/trp`) mit `(T, error)` + Sentinel-Errors, `context.Context` (`signal.NotifyContext`), `io.Writer`-Logstreaming, `flag.FlagSet` und injizierbarem `Presenter`. Plugins (`tasks\task.<name>.exe`) sind eigenständige Executables, die per `stdin`/`stdout`-JSON (`pkg/trpsdk`) und `--trp-describe` kommunizieren; zusätzlich erlauben generische Manifeste (`task.<name>.json` inkl. `command`, `args`, `workingDir`, `env`) das direkte Einbinden beliebiger Interpreter.
+- **Stärken:** Komplett `CGO_ENABLED=0` ohne Runtime-Installation, saubere Terminal- und Browser-UX, sprachoffenes JSON-Subprocess-Protokoll (demonstriert durch das C#-Plugin-Beispiel unter [go/examples/plugin-csharp/](go/examples/plugin-csharp/README.md) sowie das PowerShell-Manifest-Beispiel unter [go/examples/plugin-manifest/](go/examples/plugin-manifest/README.md)).
 
 ---
 

@@ -153,7 +153,7 @@ func buildHelpText() string {
 		fmt.Sprintf("Task Runner Protocol (TRP) - Idiomatic Go v%s", Version),
 		"",
 		"Verwendung:",
-		"  trp.exe info                    Status, Suchpfade und gefundene Task-EXEs anzeigen",
+		"  trp.exe info                    Status, Suchpfade und gefundene Task-Plugins anzeigen",
 		"  trp.exe register [--system]     trp://-Protokoll registrieren (Standard: HKCU, --system: HKCR)",
 		"  trp.exe unregister [--system]   trp://-Registrierung wieder entfernen",
 		"  trp.exe <trp://task?args>       Task ausführen",
@@ -185,18 +185,18 @@ func buildInfoReport(ctx context.Context, exePath, baseDir string, presenter Pre
 		fmt.Sprintf("  HKCU (Benutzer):  %s", formatRegistrationState(status.UserCommand, expectedCmd)),
 		fmt.Sprintf("  HKLM (System):    %s", formatRegistrationState(status.MachineCommand, expectedCmd)),
 		"",
-		"Suchpfade für Task-Plugins (task.<name>.exe):",
+		"Suchpfade für Task-Plugins (task.<name>.exe / task.<name>.json):",
 	}
 
 	for _, dir := range searchDirs {
 		lines = append(lines, "  - "+dir)
 	}
-	lines = append(lines, "  - "+filepath.Join(baseDir, "tasks", "<name>", "task.<name>.exe"))
+	lines = append(lines, "  - "+filepath.Join(baseDir, "tasks", "<name>", "task.<name>.exe / .json"))
 	lines = append(lines, "")
 	lines = append(lines, fmt.Sprintf("Gefundene Tasks (%d):", len(plugins)))
 
 	if len(plugins) == 0 {
-		lines = append(lines, "  (keine task.*.exe gefunden)")
+		lines = append(lines, "  (keine task.*.exe / task.*.json gefunden)")
 	} else {
 		for _, plugin := range plugins {
 			switch {

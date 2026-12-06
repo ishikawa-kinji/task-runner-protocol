@@ -83,6 +83,8 @@ Source: "{#GoRootDir}\go.mod"; DestDir: "{app}\samples"; Components: samples; Fl
 Source: "{#GoRootDir}\README.md"; DestDir: "{app}\samples"; Components: samples; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#GoRootDir}\pkg\trpsdk\sdk.go"; DestDir: "{app}\samples\pkg\trpsdk"; Components: samples; Flags: ignoreversion
 Source: "{#GoRootDir}\cmd\task_example\main.go"; DestDir: "{app}\samples\cmd\task_example"; Components: samples; Flags: ignoreversion
+Source: "{#GoRootDir}\examples\plugin-csharp\*"; DestDir: "{app}\samples\plugin-csharp"; Components: samples; Excludes: "bin,bin\*,obj,obj\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#GoRootDir}\examples\plugin-manifest\*"; DestDir: "{app}\samples\plugin-manifest"; Components: samples; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
 ; HKA löst automatisch in HKLM (Systemkontext) bzw. HKCU (Userkontext) auf

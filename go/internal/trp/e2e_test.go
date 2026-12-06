@@ -63,6 +63,21 @@ func TestEndToEndIdiomaticBinaries(t *testing.T) {
 	buildExe(t, moduleRoot, exampleExe, "./cmd/task_example", "-s -w")
 	buildExe(t, moduleRoot, playVideoExe, "./cmd/task_play_video", "-s -w")
 
+	psDemoDir := filepath.Join(tasksDir, "ps_demo")
+	if err := os.MkdirAll(psDemoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, fileName := range []string{"task.ps_demo.json", "task.ps_demo.ps1"} {
+		src := filepath.Join(moduleRoot, "examples", "plugin-manifest", fileName)
+		raw, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatalf("read %s: %v", src, err)
+		}
+		if err := os.WriteFile(filepath.Join(psDemoDir, fileName), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	otherCwd := os.TempDir()
 
 	code, out, errOut := runExe(trpExe, otherCwd, "help")
@@ -74,10 +89,29 @@ func TestEndToEndIdiomaticBinaries(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("info failed: code=%d err=%q", code, errOut)
 	}
-	for _, want := range []string{"trpw.exe", "example", "play_video", "Gefundene Tasks (2):"} {
+	for _, want := range []string{"trpw.exe", "example", "play_video", "ps_demo", "Gefundene Tasks (3):"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("info missing %q:\n%s", want, out)
 		}
+	}
+
+	code, out, errOut = runExe(trpExe, otherCwd, "trp://ps_demo?name=Steve&verbose&tag=ps&tag=manifest")
+	if code != 0 {
+		t.Fatalf("ps_demo failed: code=%d out=%q err=%q", code, out, errOut)
+	}
+	for _, want := range []string{
+		"TRP_DEMO_GREETING:      Grüße",
+		"[ps_demo] Values['tag'] = [ps, manifest]",
+		"Grüße Steve aus PowerShell",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("ps_demo output missing %q:\n%s", want, out)
+		}
+	}
+
+	code, _, errOut = runExe(trpExe, otherCwd, "trp://ps_demo?fail")
+	if code != 2 || !strings.Contains(errOut, "Simulierter Fehler aus dem PowerShell-Manifest-Plugin.") {
+		t.Fatalf("ps_demo fail test: code=%d err=%q", code, errOut)
 	}
 
 	code, out, errOut = runExe(trpExe, otherCwd, "trp://example?name=Steve&verbose&tag=go&tag=idiomatic")
