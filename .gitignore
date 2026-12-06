@@ -24,8 +24,17 @@ project.fragment.lock.json
 artifacts/
 
 # Publish- & Installer-Ausgaben
-/dist/
+dist/
 installer/Output/
+
+# Python Bytecode & Caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Go direkte Binaries außerhalb von dist/
+go/*.exe
 
 # OS-Dateien
 Thumbs.db

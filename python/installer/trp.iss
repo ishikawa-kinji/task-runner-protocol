@@ -1,34 +1,31 @@
-; Task Runner Protocol (TRP) - Inno Setup 7.1+ Installer Script
+; Task Runner Protocol (TRP - Python Edition) - Inno Setup 7.1+ Installer Script
 ; Unterstützt User-Installation (HKCU + %LOCALAPPDATA%\Programs) und System-Installation (HKLM + Program Files)
 
 #ifndef AppName
-  #define AppName "Task Runner Protocol"
+  #define AppName "Task Runner Protocol (Python)"
 #endif
 #ifndef AppVersion
   #define AppVersion "1.0.0"
 #endif
-#ifndef HostExePath
-  #define HostExePath "..\dist\trp.exe"
+#ifndef DistDir
+  #define DistDir "..\dist"
 #endif
-#ifndef TasksDir
-  #define TasksDir "..\dist\tasks"
+#ifndef EmbeddedRuntimeDir
+  #define EmbeddedRuntimeDir ""
 #endif
-#ifndef SdkDllPath
-  #define SdkDllPath "..\src\Trp.Abstractions\bin\Release\net10.0-windows\Trp.Abstractions.dll"
-#endif
-#ifndef SamplesDir
-  #define SamplesDir "..\samples\Task.Example"
+#ifndef ReadmePath
+  #define ReadmePath "..\README.md"
 #endif
 #ifndef OutputBase
-  #define OutputBase "trp-setup-" + AppVersion
+  #define OutputBase "trp-python-setup-" + AppVersion
 #endif
 
 [Setup]
-AppId={{8F5E3B6A-4E2A-4D6D-9B78-4C3B6C8F4B21}
+AppId={{3A7C9D12-6F14-4B8E-9C35-2D1E4F8A7B10}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-DefaultDirName={autopf}\TaskRunnerProtocol
+DefaultDirName={autopf}\TaskRunnerProtocol-Python
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -40,7 +37,6 @@ Compression=lzma2
 SolidCompression=yes
 ChangesEnvironment=yes
 ChangesAssociations=yes
-UninstallDisplayIcon={app}\trp.exe
 OutputDir=..\dist\installer
 OutputBaseFilename={#OutputBase}
 
@@ -49,21 +45,21 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-de.FullInstall=Vollständige Installation (inkl. PlayVideo-Task & Beispiel-Code)
-de.MinimalInstall=Nur TRP Host (trp.exe)
+de.FullInstall=Vollständige Installation (inkl. PlayVideo-Task & Beispiel-Plugin)
+de.MinimalInstall=Nur TRP Host (trp.pyzw + Launcher)
 de.CustomInstall=Benutzerdefinierte Installation
-de.CoreComponent=TRP Host (trp.exe) & trp://-Protokollhandler
-de.PlayVideoComponent=PlayVideo Task-Plugin (task.play_video.dll)
-de.SamplesComponent=Plugin-SDK (Trp.Abstractions.dll) & Beispiel-Task (C#-Quellcode)
+de.CoreComponent=TRP Python Host (trp.pyzw, trp.ps1, trp.cmd) & trp://-Protokollhandler
+de.PlayVideoComponent=PlayVideo Task-Plugin (tasks\task.play_video.py)
+de.SamplesComponent=Beispiel-Plugin (tasks\task.example.py) & Dokumentation
 de.AdditionalTasksGroup=Systemintegration:
 de.AddToPathTask=Installationsverzeichnis zur PATH-Umgebungsvariable hinzufügen (User oder System je nach Installationsmodus)
 
-en.FullInstall=Full installation (including PlayVideo task & sample source code)
-en.MinimalInstall=TRP Host only (trp.exe)
+en.FullInstall=Full installation (including PlayVideo task & sample plugin)
+en.MinimalInstall=TRP Host only (trp.pyzw + launchers)
 en.CustomInstall=Custom installation
-en.CoreComponent=TRP Host (trp.exe) & trp:// protocol handler
-en.PlayVideoComponent=PlayVideo task plugin (task.play_video.dll)
-en.SamplesComponent=Plugin SDK (Trp.Abstractions.dll) & sample task (C# source code)
+en.CoreComponent=TRP Python Host (trp.pyzw, trp.ps1, trp.cmd) & trp:// protocol handler
+en.PlayVideoComponent=PlayVideo task plugin (tasks\task.play_video.py)
+en.SamplesComponent=Sample plugin (tasks\task.example.py) & documentation
 en.AdditionalTasksGroup=System integration:
 en.AddToPathTask=Add installation directory to PATH environment variable (user or system depending on install mode)
 
@@ -81,20 +77,97 @@ Name: "samples"; Description: "{cm:SamplesComponent}"; Types: full
 Name: "addtopath"; Description: "{cm:AddToPathTask}"; GroupDescription: "{cm:AdditionalTasksGroup}"
 
 [Files]
-Source: "{#HostExePath}"; DestDir: "{app}"; Components: core; Flags: ignoreversion
-Source: "{#TasksDir}\task.play_video.dll"; DestDir: "{app}\tasks"; Components: playvideo; Flags: ignoreversion
-Source: "{#TasksDir}\task.play_video.deps.json"; DestDir: "{app}\tasks"; Components: playvideo; Flags: ignoreversion skipifsourcedoesntexist
-Source: "{#TasksDir}\task.play_video.runtimeconfig.json"; DestDir: "{app}\tasks"; Components: playvideo; Flags: ignoreversion skipifsourcedoesntexist
-Source: "{#SdkDllPath}"; DestDir: "{app}\sdk"; Components: samples; Flags: ignoreversion
-Source: "{#SamplesDir}\*"; DestDir: "{app}\samples\Task.Example"; Components: samples; Excludes: "bin,bin\*,obj,obj\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#DistDir}\trp.pyzw"; DestDir: "{app}"; Components: core; Flags: ignoreversion
+Source: "{#DistDir}\trp.ps1"; DestDir: "{app}"; Components: core; Flags: ignoreversion
+Source: "{#DistDir}\trp.cmd"; DestDir: "{app}"; Components: core; Flags: ignoreversion
+#if EmbeddedRuntimeDir != ""
+Source: "{#EmbeddedRuntimeDir}\*"; DestDir: "{app}\runtime"; Components: core; Excludes: "__pycache__,__pycache__\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
+Source: "{#DistDir}\tasks\task.play_video.py"; DestDir: "{app}\tasks"; Components: playvideo; Flags: ignoreversion
+Source: "{#DistDir}\tasks\task.example.py"; DestDir: "{app}\tasks"; Components: samples; Flags: ignoreversion
+Source: "{#ReadmePath}"; DestDir: "{app}"; Components: samples; Flags: ignoreversion skipifsourcedoesntexist
 
 [Registry]
 ; HKA löst automatisch in HKLM (Systemkontext) bzw. HKCU (Userkontext) auf
 Root: HKA; Subkey: "Software\Classes\trp"; ValueType: string; ValueName: ""; ValueData: "URL:trp Protocol"; Components: core; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\trp"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Components: core
-Root: HKA; Subkey: "Software\Classes\trp\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\trp.exe"" ""%1"""; Components: core
+#if EmbeddedRuntimeDir != ""
+Root: HKA; Subkey: "Software\Classes\trp\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\runtime\pythonw.exe"" ""{app}\trp.pyzw"" ""%1"""; Components: core
+#else
+Root: HKA; Subkey: "Software\Classes\trp\shell\open\command"; ValueType: string; ValueName: ""; ValueData: "{code:GetPythonProtocolCommand}"; Components: core
+#endif
 
 [Code]
+function FindSystemPythonwExecutable(): string;
+var
+  PathEnv: string;
+  Remaining: string;
+  Entry: string;
+  Candidate: string;
+  SepPos: Integer;
+begin
+  Result := '';
+  PathEnv := GetEnv('PATH');
+  Remaining := PathEnv;
+
+  while Remaining <> '' do
+  begin
+    SepPos := Pos(';', Remaining);
+    if SepPos > 0 then
+    begin
+      Entry := Trim(Copy(Remaining, 1, SepPos - 1));
+      Delete(Remaining, 1, SepPos);
+    end
+    else
+    begin
+      Entry := Trim(Remaining);
+      Remaining := '';
+    end;
+
+    if (Entry <> '') and (Pos('\windowsapps', LowerCase(Entry)) = 0) then
+    begin
+      Candidate := AddBackslash(Entry) + 'pythonw.exe';
+      if FileExists(Candidate) then
+      begin
+        Result := Candidate;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
+function GetPythonProtocolCommand(Param: string): string;
+var
+  PythonwPath: string;
+  PywUserPath: string;
+  PywWinPath: string;
+  AppPyzw: string;
+begin
+  AppPyzw := ExpandConstant('{app}\trp.pyzw');
+  PythonwPath := FindSystemPythonwExecutable();
+  if PythonwPath <> '' then
+  begin
+    Result := '"' + PythonwPath + '" "' + AppPyzw + '" "%1"';
+    Exit;
+  end;
+
+  PywUserPath := ExpandConstant('{localappdata}\Programs\Python\Launcher\pyw.exe');
+  if FileExists(PywUserPath) then
+  begin
+    Result := '"' + PywUserPath + '" -3 "' + AppPyzw + '" "%1"';
+    Exit;
+  end;
+
+  PywWinPath := ExpandConstant('{win}\pyw.exe');
+  if FileExists(PywWinPath) then
+  begin
+    Result := '"' + PywWinPath + '" -3 "' + AppPyzw + '" "%1"';
+    Exit;
+  end;
+
+  Result := 'pyw.exe -3 "' + AppPyzw + '" "%1"';
+end;
+
 procedure GetEnvRegistryLocation(var RootKey: Integer; var SubKeyName: string);
 begin
   if IsAdminInstallMode then

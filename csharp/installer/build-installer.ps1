@@ -3,7 +3,11 @@ param(
     [ValidateSet('FrameworkDependent', 'SelfContained')]
     [string]$Mode = 'FrameworkDependent',
 
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.0.0',
+
+    [switch]$SkipBuild,
+
+    [string[]]$ExtraDotnetArgs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,17 +29,23 @@ $hostSubDir = if ($Mode -eq 'SelfContained') {
     'dist\framework-dependent\trp.exe'
 }
 
-Write-Host "1/3 Publishe Trp.Host ($profileName)..."
-& dotnet publish $hostProject -p:PublishProfile=$profileName -p:Version=$Version
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish für Trp.Host fehlgeschlagen (Exit-Code $LASTEXITCODE)."
-}
-
 $tasksDistDir = Join-Path $repoRoot 'dist\tasks'
-Write-Host "2/3 Publishe Task.PlayVideo nach $tasksDistDir..."
-& dotnet publish $playVideoProject -c Release -p:DebugType=none -p:DebugSymbols=false -o $tasksDistDir
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet publish für Task.PlayVideo fehlgeschlagen (Exit-Code $LASTEXITCODE)."
+
+if (-not $SkipBuild) {
+    Write-Host "1/3 Publishe Trp.Host ($profileName)..."
+    & dotnet publish $hostProject -p:PublishProfile=$profileName -p:Version=$Version @ExtraDotnetArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish für Trp.Host fehlgeschlagen (Exit-Code $LASTEXITCODE)."
+    }
+
+    Write-Host "2/3 Publishe Task.PlayVideo nach $tasksDistDir..."
+    & dotnet publish $playVideoProject -c Release -p:DebugType=none -p:DebugSymbols=false -o $tasksDistDir @ExtraDotnetArgs
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet publish für Task.PlayVideo fehlgeschlagen (Exit-Code $LASTEXITCODE)."
+    }
+}
+else {
+    Write-Host "1-2/3 Überspringe Publish (-SkipBuild), verwende bestehende Artefakte..."
 }
 
 $hostExePath = Join-Path $repoRoot $hostSubDir
@@ -80,4 +90,4 @@ if ($LASTEXITCODE -ne 0) {
     throw "ISCC.exe fehlgeschlagen (Exit-Code $LASTEXITCODE)."
 }
 
-Write-Host "Fertig! Installer liegt unter: $(Join-Path $repoRoot "dist\installer\trp-setup-$Version.exe")"
+Write-Host "Fertig! Installer liegt unter: $(Join-Path $repoRoot "dist\installer\trp-csharp-setup-$Version.exe")"
