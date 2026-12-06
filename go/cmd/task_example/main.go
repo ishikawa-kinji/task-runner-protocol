@@ -1,9 +1,8 @@
 package main
 
 import (
-	"fmt"
+	"context"
 	"sort"
-	"strings"
 
 	"trp/pkg/trpsdk"
 )
@@ -11,29 +10,25 @@ import (
 func main() {
 	trpsdk.Run(
 		"example",
-		"Beispiel-Plugin als eigenständige Go-Executable (Parameter: name, optional verbose=1).",
-		func(ctx trpsdk.Context) trpsdk.Result {
-			rawName, ok := ctx.Arg("name")
-			name := "Welt"
-			if ok && strings.TrimSpace(rawName) != "" {
-				name = rawName
-			}
+		"Idiomatisches Go-Beispielplugin (Parameter: name, optional verbose=1, Mehrfachwerte z. B. tag=a&tag=b).",
+		func(_ context.Context, req trpsdk.Request) (string, error) {
+			name := req.ArgOr("name", "Welt")
 
-			if ctx.BoolArg("verbose") {
-				ctx.Logf("[example] RawUrl: %s", ctx.RawURL)
-				ctx.Logf("[example] HostDirectory: %s", ctx.HostDirectory)
+			if req.BoolArg("verbose") {
+				req.Logf("[example] RawURL: %s", req.RawURL)
+				req.Logf("[example] HostDirectory: %s", req.HostDirectory)
 
-				keys := make([]string, 0, len(ctx.Arguments))
-				for k := range ctx.Arguments {
+				keys := make([]string, 0, len(req.Values))
+				for k := range req.Values {
 					keys = append(keys, k)
 				}
 				sort.Strings(keys)
 				for _, k := range keys {
-					ctx.Log(fmt.Sprintf("[example] Arg '%s' = '%s'", k, ctx.Arguments[k]))
+					req.Logf("[example] Values['%s'] = %v", k, req.Values[k])
 				}
 			}
 
-			return trpsdk.Ok("Hallo, " + name + "!")
+			return "Hallo, " + name + "!", nil
 		},
 	)
 }

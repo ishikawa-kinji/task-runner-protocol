@@ -60,16 +60,11 @@ $python = Resolve-WorkingPython -ExplicitPath $PythonExe
 Write-Host "Verwende Python: $python" -ForegroundColor Cyan
 
 $srcPackageDir = Join-Path $scriptRoot "src\trp"
-if (-not (Test-Path -LiteralPath $srcPackageDir -PathType Container)) {
-    throw "Quellpaket nicht gefunden: $srcPackageDir"
-}
-
-$stagingDir = Join-Path ([System.IO.Path]::GetTempPath()) ("trp-zipapp-" + [System.Guid]::NewGuid().ToString("N"))
+$stagingDir = Join-Path ([System.IO.Path]::GetTempPath()) ("trp-py-zipapp-" + [System.Guid]::NewGuid().ToString("N"))
 $stagedPackageDir = Join-Path $stagingDir "trp"
 
 try {
     New-Item -ItemType Directory -Path $stagedPackageDir -Force | Out-Null
-
     Get-ChildItem -LiteralPath $srcPackageDir -Filter "*.py" -File | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stagedPackageDir $_.Name) -Force
     }
@@ -85,19 +80,14 @@ try {
         throw "zipapp-Erstellung fehlgeschlagen (Exit-Code $LASTEXITCODE)."
     }
 
-    $launcherCmdSrc = Join-Path $scriptRoot "launcher\trp.cmd"
     $launcherCmdDst = Join-Path $resolvedOutput "trp.cmd"
-    Copy-Item -LiteralPath $launcherCmdSrc -Destination $launcherCmdDst -Force
-
-    $launcherPs1Src = Join-Path $scriptRoot "launcher\trp.ps1"
     $launcherPs1Dst = Join-Path $resolvedOutput "trp.ps1"
-    Copy-Item -LiteralPath $launcherPs1Src -Destination $launcherPs1Dst -Force
+    Copy-Item -LiteralPath (Join-Path $scriptRoot "launcher\trp.cmd") -Destination $launcherCmdDst -Force
+    Copy-Item -LiteralPath (Join-Path $scriptRoot "launcher\trp.ps1") -Destination $launcherPs1Dst -Force
 
-    $tasksSrcDir = Join-Path $scriptRoot "tasks"
     $tasksDstDir = Join-Path $resolvedOutput "tasks"
     New-Item -ItemType Directory -Path $tasksDstDir -Force | Out-Null
-
-    Get-ChildItem -LiteralPath $tasksSrcDir -Filter "*.py" -File | ForEach-Object {
+    Get-ChildItem -LiteralPath (Join-Path $scriptRoot "tasks") -Filter "*.py" -File | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $tasksDstDir $_.Name) -Force
     }
 
@@ -111,8 +101,7 @@ try {
 
     if ($RunTests) {
         Write-Host "`nStarte Python-Unittests..." -ForegroundColor Cyan
-        $testsDir = Join-Path $scriptRoot "tests"
-        & $python -m unittest discover -s $testsDir -v
+        & $python -m unittest discover -s (Join-Path $scriptRoot "tests") -v
         if ($LASTEXITCODE -ne 0) {
             throw "Python-Tests fehlgeschlagen (Exit-Code $LASTEXITCODE)."
         }
@@ -129,7 +118,7 @@ try {
 
     Write-Host "Schnelltest (PowerShell):" -ForegroundColor Yellow
     Write-Host "  `"$launcherPs1Dst`" info"
-    Write-Host "  `"$launcherPs1Dst`" `"trp://example?name=Steve&verbose`""
+    Write-Host "  `"$launcherPs1Dst`" `"trp://example?name=Steve&verbose&tag=py&tag=cli`""
     Write-Host "Schnelltest (cmd.exe):" -ForegroundColor Yellow
     Write-Host "  `"$launcherCmdDst`" `"trp://example?name=Steve&verbose`""
 }

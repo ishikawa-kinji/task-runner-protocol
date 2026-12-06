@@ -1,31 +1,23 @@
 # Task Runner Protocol (TRP) — Go-Implementierung (Subprocess-EXEs)
 
-Dieser Ordner enthält die Go-Implementierung von TRP auf Basis **eigenständiger Subprocess-Plugins** (`task.<name>.exe`) ohne CGO und ohne externe Go-Module — komplett unabhängig von den C#- und Python-Varianten im Repository.
+Idiomatische Go-Implementierung von TRP auf Basis **eigenständiger Subprocess-Plugins** (`task.<name>.exe`) ohne CGO und ohne externe Go-Module.
 
-## Architektur: `trp.exe` + `trpw.exe` + `task.<name>.exe`
+## Architektur & idiomatische Designentscheidungen
 
 ```text
 dist/
-├── trp.exe                  # Terminal-CLI (Console-Subsystem, kein Enter-Redraw-Problem)
-├── trpw.exe                 # Protokoll-Handler für Browser (GUI-Subsystem, kein Konsolen-Flash)
+├── trp.exe                  # Terminal-CLI (cmd/trp, ConsolePresenter)
+├── trpw.exe                 # Browser-Handler (cmd/trpw, -H=windowsgui, MessageBoxPresenter)
+├── installer/trp-go-setup-1.0.0.exe
 └── tasks/
     ├── task.play_video.exe  # Eigenständiges Subprocess-Plugin (Portierung von PlayVideoTask)
     └── task.example.exe     # Beispiel-Plugin über pkg/trpsdk
 ```
 
-- **CLI vs. Browser sauber getrennt:** Beide Binaries stammen aus demselben Quellcode (`cmd/trp`). `trp.exe` läuft normal im Terminal; `trp register` trägt bevorzugt die nebenliegende `trpw.exe` in der Windows-Registry ein (`HKCU` Standard, `--system` für `HKCR`), sodass Browser-Aufrufe (`trp://...`) niemals ein Terminal-Fenster aufblitzen lassen und Fehler per `MessageBoxW` melden.
-- **Zero-Dependency:** Alle Windows-APIs (Registry, `MessageBoxW`, `IsUserAnAdmin`, `CREATE_NO_WINDOW`) nutzen ausschließlich die Go-Standardbibliothek (`syscall`).
-
-## Subprocess-Protokoll (`stdin` / `stdout` / `stderr`)
-
-1. **Discovery (`trp info`):** Der Host startet gefundene `task.*.exe` (in `.`, `tasks\`, `tasks\<name>\`) mit `--trp-describe` und liest JSON von `stdout`:
-   ```json
-   { "name": "example", "description": "..." }
-   ```
-2. **Ausführung (`trp://task?args`):**
-   - `trp.exe` / `trpw.exe` startet `task.<name>.exe` versteckt (`CREATE_NO_WINDOW`) und sendet den `Context` als JSON über **`stdin`**.
-   - Logzeilen schreibt das Plugin zeilenweise auf **`stderr`** (werden live gestreamt).
-   - Das Ergebnis liefert das Plugin als JSON `{ "status": 0, "message": "..." }` auf **`stdout`**.
+- **Flaches Kernpaket (`internal/trp`):** Bündelt URL-Parser (`url.go`), Registry (`registry_windows.go`), Ausgabe (`presenter_windows.go`), Plugin-Runner (`runner.go`) und CLI (`cli.go`) ohne künstliche Schichtgrenzen. `ParseURL` liefert direkt `trpsdk.Request`.
+- **Fehler & Lebenszyklus:** `(T, error)` mit Sentinel-Errors (`ErrInvalidURL`, `ErrAdminRequired`, `ErrTaskNotFound`) und `trpsdk.ExitError` (`errors.Is`/`errors.As`), kombiniert mit `context.Context` (`signal.NotifyContext`) bis in Kindprozesse.
+- **Direkte Streams & injizierbare UI:** Logs laufen über `cmd.Stderr = presenter.LogWriter()` ohne manuelle Scanner-Goroutine; `Presenter` (`ConsolePresenter` vs. `MessageBoxPresenter`) erlaubt reine In-Process-Tests.
+- **Saubere Binaries & Flags:** `flag.NewFlagSet` für `--system`/`-s`; separate Entrypoints `cmd/trp` und `cmd/trpw` ohne `-ldflags -X`-Workaround.
 
 ## Bauen, Testen & Installer erstellen
 
@@ -41,7 +33,7 @@ go test -v ./...
 
 # CLI testen
 .\dist\trp.exe info
-.\dist\trp.exe "trp://example?name=Steve&verbose"
+.\dist\trp.exe "trp://example?name=Steve&verbose&tag=go&tag=cli"
 ```
 
 ## Eigenes Go-Plugin schreiben (`pkg/trpsdk`)
@@ -49,21 +41,18 @@ go test -v ./...
 ```go
 package main
 
-import "trp/pkg/trpsdk"
+import (
+	"context"
+	"trp/pkg/trpsdk"
+)
 
 func main() {
-	trpsdk.Run("mein_task", "Kurze Beschreibung", func(ctx trpsdk.Context) trpsdk.Result {
-		name := ctx.ArgOr("name", "Welt")
-		if ctx.BoolArg("verbose") {
-			ctx.Logf("Aufgerufen mit %s", ctx.RawURL)
+	trpsdk.Run("mein_task", "Kurze Beschreibung", func(ctx context.Context, req trpsdk.Request) (string, error) {
+		name := req.ArgOr("name", "Welt")
+		if req.BoolArg("verbose") {
+			req.Logf("Aufgerufen mit %s", req.RawURL)
 		}
-		return trpsdk.Ok("Hallo, " + name + "!")
+		return "Hallo, " + name + "!", nil
 	})
 }
-```
-
-Anschließend kompilieren und in `dist\tasks\task.mein_task.exe` ablegen:
-
-```powershell
-go build -trimpath -ldflags="-s -w" -o .\dist\tasks\task.mein_task.exe .\mein_plugin
 ```

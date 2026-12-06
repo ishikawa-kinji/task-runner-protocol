@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"trp-idiomatic/pkg/trpsdk"
+	"trp/pkg/trpsdk"
 )
 
 const createNoWindowFlag = 0x08000000

@@ -2,94 +2,65 @@ package trpsdk
 
 import (
 	"encoding/json"
+	"errors"
+	"reflect"
 	"testing"
 )
 
-func TestContextArgsAndBools(t *testing.T) {
-	ctx := Context{
-		Protocol:      "trp",
-		TaskName:      "demo",
-		RawTaskPath:   "demo",
-		RawURL:        "trp://demo?Name=Steve&Flag&One=1&TrueVal=True&YesVal=yes&FalseVal=false&EmptyVal=",
-		HostDirectory: `C:\Tools`,
-		Arguments: map[string]string{
-			"Name":     "Steve",
-			"Flag":     "",
-			"One":      "1",
-			"TrueVal":  "True",
-			"YesVal":   "yes",
-			"FalseVal": "false",
-		},
-	}
-
-	if val, ok := ctx.Arg("name"); !ok || val != "Steve" {
-		t.Fatalf("Arg('name') = (%q, %v), want ('Steve', true)", val, ok)
-	}
-	if _, ok := ctx.Arg("   "); ok {
-		t.Fatal("expected blank key lookup to return false")
-	}
-	if got := ctx.ArgOr("missing", "Welt"); got != "Welt" {
-		t.Fatalf("ArgOr('missing') = %q, want 'Welt'", got)
-	}
-	if got := ctx.ArgOr("Flag", "Fallback"); got != "Fallback" {
-		t.Fatalf("ArgOr('Flag') = %q, want 'Fallback'", got)
-	}
-
-	for _, key := range []string{"flag", "ONE", "trueval", "yesval"} {
-		if !ctx.BoolArg(key) {
-			t.Errorf("BoolArg(%q) = false, want true", key)
-		}
-	}
-	for _, key := range []string{"falseval", "missing"} {
-		if ctx.BoolArg(key) {
-			t.Errorf("BoolArg(%q) = true, want false", key)
-		}
-	}
-}
-
-func TestResultFactoriesAndJSONRoundtrip(t *testing.T) {
-	okRes := Ok("Hallo, Welt!")
-	if okRes.Status != 0 || okRes.Message != "Hallo, Welt!" {
-		t.Fatalf("unexpected Ok result: %+v", okRes)
-	}
-
-	failZero := Fail(0, "Fehler")
-	if failZero.Status != 1 || failZero.Message != "Fehler" {
-		t.Fatalf("unexpected Fail(0) result: %+v", failZero)
-	}
-
-	ctx := Context{
+func TestRequestLookupsAndMultiValues(t *testing.T) {
+	req := Request{
 		Protocol:      "trp",
 		TaskName:      "example",
 		RawTaskPath:   "example",
-		RawURL:        "trp://example?name=Steve",
-		Arguments:     map[string]string{"name": "Steve"},
-		HostDirectory: `D:\TRP`,
+		RawURL:        "trp://example?name=Steve&tag=go&tag=idiomatic&flag&one=1&no=false",
+		HostDirectory: `C:\Tools`,
+		Values: map[string][]string{
+			"name": {"Steve"},
+			"tag":  {"go", "idiomatic"},
+			"flag": {""},
+			"one":  {"1"},
+			"no":   {"false"},
+		},
 	}
 
-	raw, err := json.Marshal(ctx)
-	if err != nil {
-		t.Fatalf("Marshal Context failed: %v", err)
+	if got, ok := req.Arg("NAME"); !ok || got != "Steve" {
+		t.Fatalf("Arg('NAME') = (%q, %v)", got, ok)
+	}
+	if got, ok := req.Arg("tag"); !ok || got != "idiomatic" {
+		t.Fatalf("Arg('tag') = (%q, %v), want last value 'idiomatic'", got, ok)
+	}
+	if got := req.Args("TAG"); !reflect.DeepEqual(got, []string{"go", "idiomatic"}) {
+		t.Fatalf("Args('TAG') = %v", got)
+	}
+	if got := req.ArgOr("missing", "Welt"); got != "Welt" {
+		t.Fatalf("ArgOr('missing') = %q", got)
+	}
+	if !req.BoolArg("flag") || !req.BoolArg("one") || req.BoolArg("no") || req.BoolArg("missing") {
+		t.Fatal("unexpected BoolArg result")
+	}
+}
+
+func TestExitErrorAndJSONRoundtrip(t *testing.T) {
+	err := Exit(0, "abgebrochen")
+	var exitErr *ExitError
+	if !errors.As(err, &exitErr) || exitErr.Code != 1 || exitErr.Error() != "abgebrochen" {
+		t.Fatalf("unexpected ExitError: %v", err)
 	}
 
-	var decoded Context
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		t.Fatalf("Unmarshal Context failed: %v", err)
+	req := Request{
+		Protocol: "trp",
+		TaskName: "demo",
+		Values:   map[string][]string{"k": {"v1", "v2"}},
 	}
-	if decoded.ArgOr("name", "") != "Steve" || decoded.HostDirectory != `D:\TRP` {
+	raw, marshalErr := json.Marshal(req)
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	var decoded Request
+	if unmarshalErr := json.Unmarshal(raw, &decoded); unmarshalErr != nil {
+		t.Fatal(unmarshalErr)
+	}
+	if !reflect.DeepEqual(decoded.Args("k"), []string{"v1", "v2"}) {
 		t.Fatalf("roundtrip mismatch: %+v", decoded)
-	}
-
-	desc := DescribeResponse{Name: "example", Description: "Demo"}
-	rawDesc, err := json.Marshal(desc)
-	if err != nil {
-		t.Fatalf("Marshal DescribeResponse failed: %v", err)
-	}
-	var decodedDesc DescribeResponse
-	if err := json.Unmarshal(rawDesc, &decodedDesc); err != nil {
-		t.Fatalf("Unmarshal DescribeResponse failed: %v", err)
-	}
-	if decodedDesc != desc {
-		t.Fatalf("DescribeResponse mismatch: %+v != %+v", decodedDesc, desc)
 	}
 }

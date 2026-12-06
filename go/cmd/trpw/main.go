@@ -5,7 +5,7 @@ import (
 	"os"
 	"os/signal"
 
-	"trp-idiomatic/internal/trp"
+	"trp/internal/trp"
 )
 
 func main() {

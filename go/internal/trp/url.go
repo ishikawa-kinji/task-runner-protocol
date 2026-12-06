@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"trp-idiomatic/pkg/trpsdk"
+	"trp/pkg/trpsdk"
 )
 
 // DefaultProtocol ist das Standard-URL-Schema.

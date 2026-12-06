@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"trp/internal/winapi"
+	"trp/internal/trp"
 	"trp/pkg/trpsdk"
 )
 
@@ -24,39 +25,36 @@ func main() {
 	)
 }
 
-func handlePlayVideo(ctx trpsdk.Context) trpsdk.Result {
+func handlePlayVideo(ctx context.Context, req trpsdk.Request) (string, error) {
 	vlcPath := findVlcExecutable()
 	if vlcPath == "" {
-		return trpsdk.Fail(
-			1,
-			`VLC wurde nicht gefunden (geprüft: HKLM\SOFTWARE\VideoLAN\VLC sowie Standard-Installationspfade).`,
-		)
+		return "", errors.New(`VLC wurde nicht gefunden (geprüft: HKLM\SOFTWARE\VideoLAN\VLC sowie Standard-Installationspfade).`)
 	}
 
-	mediaPath, err := resolveMediaPath(ctx)
+	mediaPath, err := resolveMediaPath(req)
 	if err != nil {
-		return trpsdk.Fail(1, err.Error())
+		return "", err
 	}
 
-	fullscreen := ctx.BoolArg("fullscreen")
+	fullscreen := req.BoolArg("fullscreen")
 	args := buildVlcArgs(mediaPath, fullscreen)
 
 	suffix := ""
 	if fullscreen {
 		suffix = " --fullscreen"
 	}
-	ctx.Logf(`Starte VLC: "%s" "%s"%s`, vlcPath, mediaPath, suffix)
+	req.Logf(`Starte VLC: "%s" "%s"%s`, vlcPath, mediaPath, suffix)
 
-	cmd := exec.Command(vlcPath, args...)
+	cmd := exec.CommandContext(ctx, vlcPath, args...)
 	if err := cmd.Run(); err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
-			return trpsdk.Result{Status: exitErr.ExitCode()}
+			return "", trpsdk.Exit(exitErr.ExitCode(), fmt.Sprintf("VLC wurde mit Exit-Code %d beendet.", exitErr.ExitCode()))
 		}
-		return trpsdk.Fail(1, fmt.Sprintf("VLC-Prozess konnte nicht gestartet werden: %v", err))
+		return "", fmt.Errorf("VLC-Prozess konnte nicht gestartet werden: %w", err)
 	}
 
-	return trpsdk.Ok()
+	return "", nil
 }
 
 func buildVlcArgs(mediaPath string, fullscreen bool) []string {
@@ -67,17 +65,15 @@ func buildVlcArgs(mediaPath string, fullscreen bool) []string {
 }
 
 func findVlcExecutable() string {
-	for _, view := range []uint32{winapi.KEY_WOW64_64KEY, winapi.KEY_WOW64_32KEY} {
+	for _, view := range []uint32{trp.KeyWOW64_64Key, trp.KeyWOW64_32Key} {
 		for _, valueName := range []string{"", "InstallDir"} {
-			raw, err := winapi.ReadString(syscall.HKEY_LOCAL_MACHINE, `SOFTWARE\VideoLAN\VLC`, valueName, view)
+			raw, err := trp.ReadRegistryString(syscall.HKEY_LOCAL_MACHINE, `SOFTWARE\VideoLAN\VLC`, valueName, view)
 			if err != nil || strings.TrimSpace(raw) == "" {
 				continue
 			}
-
 			if valueName == "" && isRegularFile(raw) {
 				return raw
 			}
-
 			candidate := filepath.Join(raw, "vlc.exe")
 			if isRegularFile(candidate) {
 				return candidate
@@ -95,22 +91,21 @@ func findVlcExecutable() string {
 			return candidate
 		}
 	}
-
 	return ""
 }
 
-func resolveMediaPath(ctx trpsdk.Context) (string, error) {
-	if direct, ok := ctx.Arg("filepath"); ok && strings.TrimSpace(direct) != "" {
+func resolveMediaPath(req trpsdk.Request) (string, error) {
+	if direct, ok := req.Arg("filepath"); ok && strings.TrimSpace(direct) != "" {
 		return direct, nil
 	}
 
-	mediaType, hasType := ctx.Arg("type")
-	mediaID, hasID := ctx.Arg("id")
+	mediaType, hasType := req.Arg("type")
+	mediaID, hasID := req.Arg("id")
 	if !hasType || strings.TrimSpace(mediaType) == "" || !hasID || strings.TrimSpace(mediaID) == "" {
 		return "", errors.New("Bitte entweder 'filepath' oder beide Parameter 'type' und 'id' angeben.")
 	}
 
-	metaPath, hasMeta := ctx.Arg("meta")
+	metaPath, hasMeta := req.Arg("meta")
 	if !hasMeta || strings.TrimSpace(metaPath) == "" {
 		if strings.EqualFold(mediaType, "movie") {
 			metaPath = defaultMovieMetaPath
@@ -146,7 +141,6 @@ func resolveMediaPath(ctx trpsdk.Context) (string, error) {
 	if fileVal, ok := entryMap["file"].(string); ok && strings.TrimSpace(fileVal) != "" {
 		return fileVal, nil
 	}
-
 	return "", fmt.Errorf("Eintrag '%s' in '%s' enthält kein gültiges 'file'-Feld.", mediaID, metaPath)
 }
 

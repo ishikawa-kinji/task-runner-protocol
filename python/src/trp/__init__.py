@@ -1,13 +1,23 @@
-"""Task Runner Protocol (TRP) - Python-Host (zipapp-Edition)."""
+"""Task Runner Protocol (TRP) — Idiomatische Python-Edition."""
 
-from trp.contracts import TaskContext, TaskResult, TrpTask, trp_task
+from trp.errors import (
+    InvalidUrlError,
+    RegistrationError,
+    TaskExecutionError,
+    TaskNotFoundError,
+    TrpError,
+)
+from trp.models import TaskContext, TaskInfo
 
 __version__ = "0.1.0"
 
 __all__ = [
     "__version__",
+    "InvalidUrlError",
+    "RegistrationError",
     "TaskContext",
-    "TaskResult",
-    "TrpTask",
-    "trp_task",
+    "TaskExecutionError",
+    "TaskInfo",
+    "TaskNotFoundError",
+    "TrpError",
 ]

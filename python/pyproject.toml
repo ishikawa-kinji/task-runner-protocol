@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "trp-idiomatic"
+name = "trp"
 version = "0.1.0"
 description = "Idiomatische Python-Implementierung von Task Runner Protocol (zipapp, EAFP, ast-Discovery)"
 readme = "README.md"

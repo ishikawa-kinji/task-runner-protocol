@@ -1,95 +1,92 @@
-"""Konsolen- und Win32-MessageBox-Ausgabe für python.exe (CLI) und pythonw.exe (Browser-Start)."""
+"""Injizierbare UI-Abstraktion (ConsoleUI vs. MessageBoxUI) ohne globale Klassenvariablen."""
 
 from __future__ import annotations
 
 import ctypes
 import os
 import sys
+from typing import Protocol, TextIO
 
 if sys.platform == "win32":
     from ctypes import wintypes
 
 
-class NativeUi:
-    """Abstrahiert Ausgaben zwischen Terminal-Konsole (``python.exe``) und GUI-Dialog (``pythonw.exe``)."""
+class UI(Protocol):
+    """Gemeinsame Schnittstelle für Terminal- und GUI-Dialog-Ausgaben."""
+
+    @property
+    def has_console(self) -> bool: ...
+
+    @property
+    def out(self) -> TextIO | None: ...
+
+    def info(self, title: str, message: str) -> None: ...
+
+    def error(self, title: str, message: str) -> None: ...
+
+
+class ConsoleUI:
+    """Schreibt Informationen und Fehler sauber in injizierbare Text-Streams."""
+
+    def __init__(self, out: TextIO | None = None, err: TextIO | None = None) -> None:
+        self._out = sys.stdout if out is None else out
+        self._err = sys.stderr if err is None else err
+        for stream in (self._out, self._err):
+            if stream is not None and hasattr(stream, "reconfigure"):
+                try:
+                    stream.reconfigure(errors="replace")
+                except Exception:
+                    pass
+
+    @property
+    def has_console(self) -> bool:
+        return True
+
+    @property
+    def out(self) -> TextIO | None:
+        return self._out
+
+    def info(self, title: str, message: str) -> None:
+        if self._out is not None and message:
+            print(message, file=self._out, flush=True)
+
+    def error(self, title: str, message: str) -> None:
+        target = self._err if self._err is not None else self._out
+        if target is not None and message:
+            print(message, file=target, flush=True)
+
+
+class MessageBoxUI:
+    """Zeigt Meldungen unter ``pythonw.exe`` per Win32-MessageBoxW."""
 
     _MB_OK = 0x00000000
     _MB_ICONERROR = 0x00000010
     _MB_ICONINFORMATION = 0x00000040
     _MB_SETFOREGROUND = 0x00010000
 
-    _initialized: bool = False
-    _has_console: bool = False
-    _message_box_configured: bool = False
+    def __init__(self) -> None:
+        self._configured = False
 
-    @classmethod
-    def initialize(cls) -> None:
-        """Prüft die Verfügbarkeit von Standard-Streams und konfiguriert robuste Fehlerbehandlung."""
-        cls._has_console = sys.stdout is not None and hasattr(sys.stdout, "write")
-        if cls._has_console:
-            for stream in (sys.stdout, sys.stderr):
-                if stream is not None and hasattr(stream, "reconfigure"):
-                    try:
-                        stream.reconfigure(errors="replace")
-                    except Exception:
-                        pass
-        cls._initialized = True
+    @property
+    def has_console(self) -> bool:
+        return False
 
-    @classmethod
-    def has_console(cls) -> bool:
-        """Gibt zurück, ob ein aktiver Konsolen- oder Pipe-Stream vorhanden ist."""
-        if not cls._initialized:
-            cls.initialize()
-        return cls._has_console
+    @property
+    def out(self) -> TextIO | None:
+        return None
 
-    @classmethod
-    def show_info(cls, title: str, message: str) -> None:
-        """Zeigt eine Information in der Konsole oder per Win32-MessageBox."""
-        if not cls._initialized:
-            cls.initialize()
+    def info(self, title: str, message: str) -> None:
+        self._show(title, message, self._MB_OK | self._MB_ICONINFORMATION | self._MB_SETFOREGROUND)
 
-        if cls._has_console:
-            print(message, file=sys.stdout, flush=True)
-            return
+    def error(self, title: str, message: str) -> None:
+        self._show(title, message, self._MB_OK | self._MB_ICONERROR | self._MB_SETFOREGROUND)
 
-        cls._show_message_box(
-            title,
-            message,
-            cls._MB_OK | cls._MB_ICONINFORMATION | cls._MB_SETFOREGROUND,
-        )
-
-    @classmethod
-    def show_error(cls, title: str, message: str) -> None:
-        """Zeigt eine Fehlermeldung auf Stderr oder per Win32-MessageBox."""
-        if not cls._initialized:
-            cls.initialize()
-
-        if cls._has_console:
-            print(message, file=sys.stderr, flush=True)
-            return
-
-        cls._show_message_box(
-            title,
-            message,
-            cls._MB_OK | cls._MB_ICONERROR | cls._MB_SETFOREGROUND,
-        )
-
-    @classmethod
-    def write_log(cls, message: str) -> None:
-        """Schreibt eine Task-Logzeile auf Stdout, sofern eine Konsole verbunden ist."""
-        if not cls._initialized:
-            cls.initialize()
-
-        if cls._has_console and sys.stdout is not None:
-            print(message, file=sys.stdout, flush=True)
-
-    @classmethod
-    def _show_message_box(cls, title: str, message: str, flags: int) -> None:
+    def _show(self, title: str, message: str, flags: int) -> None:
         if os.environ.get("TRP_NO_GUI") == "1" or sys.platform != "win32":
             return
 
         user32 = ctypes.windll.user32
-        if not cls._message_box_configured:
+        if not self._configured:
             user32.MessageBoxW.argtypes = [
                 wintypes.HWND,
                 wintypes.LPCWSTR,
@@ -97,6 +94,13 @@ class NativeUi:
                 wintypes.UINT,
             ]
             user32.MessageBoxW.restype = ctypes.c_int
-            cls._message_box_configured = True
+            self._configured = True
 
         user32.MessageBoxW(None, message, title, flags)
+
+
+def default_ui() -> UI:
+    """Wählt automatisch zwischen Konsole (``python.exe``) und Dialog (``pythonw.exe``)."""
+    if sys.stdout is not None and hasattr(sys.stdout, "write"):
+        return ConsoleUI(out=sys.stdout, err=sys.stderr)
+    return MessageBoxUI()

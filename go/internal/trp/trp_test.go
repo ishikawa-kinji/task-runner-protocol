@@ -99,7 +99,7 @@ func TestAppRunInProcessWithInjectablePresenter(t *testing.T) {
 	}
 	_ = os.WriteFile(
 		filepath.Join(pluginSrc, "go.mod"),
-		[]byte("module mini\n\ngo 1.24\n\nrequire trp-idiomatic v0.0.0\n\nreplace trp-idiomatic => "+modRoot+"\n"),
+		[]byte("module mini\n\ngo 1.24\n\nrequire trp v0.0.0\n\nreplace trp => "+modRoot+"\n"),
 		0o644,
 	)
 	_ = os.WriteFile(
@@ -108,7 +108,7 @@ func TestAppRunInProcessWithInjectablePresenter(t *testing.T) {
 
 import (
 	"context"
-	"trp-idiomatic/pkg/trpsdk"
+	"trp/pkg/trpsdk"
 )
 
 func main() {

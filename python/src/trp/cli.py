@@ -1,15 +1,18 @@
-"""CLI-Einstiegspunkt für Task Runner Protocol (TRP) in Python."""
+"""CLI-Einstiegspunkt mit ``argparse``, ``logging``-Integration und zentralem ``TrpError``-Handling."""
 
 from __future__ import annotations
 
+import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from trp import __version__
+from trp.errors import InvalidUrlError, TrpError
 from trp.plugins import discover_tasks, execute_task, get_search_directories
 from trp.protocol import parse_url
-from trp.registration import (
+from trp.registry import (
     PROTOCOL_NAME,
     format_execution_command,
     get_registration_status,
@@ -17,14 +20,14 @@ from trp.registration import (
     resolve_pythonw_executable,
     unregister_protocol,
 )
-from trp.ui import NativeUi
+from trp.ui import UI, default_ui
 
 
 def resolve_host_paths(
     base_dir_override: Path | None = None,
     app_path_override: Path | None = None,
 ) -> tuple[Path, Path]:
-    """Ermittelt ``(app_path, base_dir)`` zuverlässig für ``.pyzw``-ZipApps und Quell-Aufrufe."""
+    """Ermittelt ``(app_path, base_dir)`` für ``.pyzw``-ZipApps und Quell-Aufrufe."""
     if base_dir_override is not None:
         resolved_base = base_dir_override.resolve()
         resolved_app = (
@@ -52,27 +55,28 @@ def resolve_host_paths(
             pass
 
     if module_path.parent.name == "trp" and module_path.parent.parent.name == "src":
-        project_root = module_path.parent.parent.parent
-        return module_path, project_root
+        return module_path, module_path.parent.parent.parent
 
     return module_path, Path.cwd().resolve()
 
 
-def _is_help_command(command: str) -> bool:
-    return command.lower() in ("help", "-h", "--help", "/?")
-
-
-def _has_system_flag(extra_args: Sequence[str]) -> bool:
-    return any(arg.lower() in ("--system", "-s") for arg in extra_args)
+def _parse_system_flag(command: str, extra_args: Sequence[str]) -> bool:
+    parser = argparse.ArgumentParser(prog=f"trp {command}", add_help=False, exit_on_error=False)
+    parser.add_argument("--system", "-s", action="store_true")
+    try:
+        ns = parser.parse_args(list(extra_args))
+        return bool(ns.system)
+    except (argparse.ArgumentError, SystemExit) as exc:
+        raise InvalidUrlError(f"Ungültige Optionen für '{command}': {exc}") from exc
 
 
 def _build_help_text() -> str:
     return "\n".join(
         [
-            f"Task Runner Protocol (TRP) - Python Prototype v{__version__}",
+            f"Task Runner Protocol (TRP) - Idiomatic Python v{__version__}",
             "",
             "Verwendung:",
-            "  trp info                    Status, Suchpfade und gefundene Task-Plugins anzeigen",
+            "  trp info                    Status, Suchpfade und statisch erkannte Tasks anzeigen",
             "  trp register [--system]     trp://-Protokoll registrieren (Standard: HKCU, --system: HKCR)",
             "  trp unregister [--system]   trp://-Registrierung wieder entfernen",
             "  trp <trp://task?args>       Task ausführen",
@@ -84,10 +88,8 @@ def _build_help_text() -> str:
 def _format_registration_state(registered_command: str | None, expected_command: str) -> str:
     if not registered_command or not registered_command.strip():
         return "nicht registriert"
-
     if registered_command.lower() == expected_command.lower():
         return f"aktiv (aktuell: {registered_command})"
-
     return f"aktiv, aber anderer Pfad ({registered_command})"
 
 
@@ -99,12 +101,12 @@ def _build_info_report(app_path: Path, base_dir: Path) -> str:
     tasks = discover_tasks(base_dir)
 
     lines = [
-        f"Task Runner Protocol (TRP) - Systeminfo (Python v{__version__})",
-        "====================================================",
-        f"Protokoll:      {PROTOCOL_NAME}://",
-        f"Python-Runtime: {sys.executable}",
-        f"GUI-Launcher:   {pythonw_path}",
-        f"Anwendung:      {app_path}",
+        f"Task Runner Protocol (TRP) - Systeminfo (Idiomatic Python v{__version__})",
+        "================================================================",
+        f"Protokoll:        {PROTOCOL_NAME}://",
+        f"Python-Runtime:   {sys.executable}",
+        f"GUI-Launcher:     {pythonw_path}",
+        f"Anwendung:        {app_path}",
         f"Basisverzeichnis: {base_dir}",
         "",
         "Registrierungsstatus:",
@@ -113,25 +115,38 @@ def _build_info_report(app_path: Path, base_dir: Path) -> str:
         "",
         "Suchpfade für Task-Plugins (task.<name>.py):",
     ]
-
     for search_dir in search_dirs:
         lines.append(f"  - {search_dir}")
     lines.append(f"  - {base_dir / 'tasks' / '<name>' / 'task.<name>.py'}")
     lines.append("")
-    lines.append(f"Gefundene Tasks ({len(tasks)}):")
+    lines.append(f"Gefundene Tasks ({len(tasks)}, statisch via ast):")
 
     if not tasks:
         lines.append("  (keine task.*.py gefunden)")
     else:
         for task in tasks:
-            if task.load_error is not None:
-                lines.append(f"  - {task.task_name} [FEHLER: {task.load_error}] ({task.plugin_path})")
+            if task.error is not None:
+                lines.append(f"  - {task.name} [FEHLER: {task.error}] ({task.path})")
             elif task.description:
-                lines.append(f"  - {task.task_name}: {task.description} ({task.plugin_path})")
+                lines.append(f"  - {task.name}: {task.description} ({task.path})")
             else:
-                lines.append(f"  - {task.task_name} ({task.plugin_path})")
+                lines.append(f"  - {task.name} ({task.path})")
 
     return "\n".join(lines)
+
+
+def _create_task_logger(task_name: str, ui: UI) -> tuple[logging.Logger, logging.Handler | None]:
+    logger = logging.getLogger(f"trp.task.{task_name}")
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+    if ui.has_console and ui.out is not None:
+        handler = logging.StreamHandler(ui.out)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+        return logger, handler
+
+    return logger, None
 
 
 def main(
@@ -139,61 +154,54 @@ def main(
     *,
     base_dir: Path | None = None,
     app_path: Path | None = None,
+    ui: UI | None = None,
 ) -> int:
-    """Haupteinstiegspunkt für CLI- und Protokoll-Aufrufe."""
-    NativeUi.initialize()
+    """Haupteinstiegspunkt mit zentralem EAFP-Fehlerfang."""
+    active_ui = default_ui() if ui is None else ui
     args = list(sys.argv[1:] if argv is None else argv)
     resolved_app, resolved_base = resolve_host_paths(base_dir, app_path)
 
-    if not args:
-        NativeUi.show_info("TRP - Hilfe", _build_help_text())
+    if not args or args[0].lower() in ("help", "-h", "--help", "/?"):
+        active_ui.info("TRP - Hilfe", _build_help_text())
         return 0
 
     command = args[0]
+    cmd_lower = command.lower()
 
-    if _is_help_command(command):
-        NativeUi.show_info("TRP - Hilfe", _build_help_text())
-        return 0
-
-    if command.lower() == "info":
-        NativeUi.show_info("TRP - Info", _build_info_report(resolved_app, resolved_base))
-        return 0
-
-    if command.lower() == "register":
-        system_wide = _has_system_flag(args[1:])
-        reg_result = register_protocol(system_wide, resolved_app)
-        if reg_result.success:
-            NativeUi.show_info("TRP - Registrierung", reg_result.message)
+    try:
+        if cmd_lower == "info":
+            active_ui.info("TRP - Info", _build_info_report(resolved_app, resolved_base))
             return 0
-        NativeUi.show_error("TRP - Registrierungsfehler", reg_result.message)
-        return 1
 
-    if command.lower() == "unregister":
-        system_wide = _has_system_flag(args[1:])
-        unreg_result = unregister_protocol(system_wide)
-        if unreg_result.success:
-            NativeUi.show_info("TRP - Registrierung entfernt", unreg_result.message)
+        if cmd_lower == "register":
+            system_wide = _parse_system_flag("register", args[1:])
+            msg = register_protocol(system_wide, resolved_app)
+            active_ui.info("TRP - Registrierung", msg)
             return 0
-        NativeUi.show_error("TRP - Fehler beim Entfernen", unreg_result.message)
-        return 1
 
-    url, parse_error = parse_url(command)
-    if url is None:
-        NativeUi.show_error("TRP - Ungültige URL", parse_error or "Unbekannter URL-Fehler.")
-        return 1
+        if cmd_lower == "unregister":
+            system_wide = _parse_system_flag("unregister", args[1:])
+            msg = unregister_protocol(system_wide)
+            active_ui.info("TRP - Registrierung entfernt", msg)
+            return 0
 
-    task_result = execute_task(url, resolved_base, NativeUi.write_log)
-    if task_result.status != 0:
-        message = (
-            task_result.message
-            if task_result.message and task_result.message.strip()
-            else f"Task '{url.task_name}' wurde mit Status {task_result.status} beendet."
-        )
-        NativeUi.show_error(f"TRP - Task-Fehler ({url.task_name})", message)
-    elif task_result.message and task_result.message.strip() and NativeUi.has_console():
-        print(task_result.message, file=sys.stdout, flush=True)
+        url = parse_url(command)
+        logger, handler = _create_task_logger(url.task_name, active_ui)
+        try:
+            exit_code, output_message = execute_task(url, resolved_base, logger)
+        finally:
+            if handler is not None:
+                logger.removeHandler(handler)
+                handler.close()
 
-    return task_result.status
+        if output_message and output_message.strip() and active_ui.has_console:
+            active_ui.info(f"TRP - {url.task_name}", output_message)
+
+        return exit_code
+
+    except TrpError as exc:
+        active_ui.error("TRP - Fehler", str(exc))
+        return exc.exit_code
 
 
 if __name__ == "__main__":

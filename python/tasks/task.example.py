@@ -1,28 +1,18 @@
-"""Beispiel-Plugin im Klassen-Stil für die Python-TRP-Edition."""
+"""Idiomatisches Beispiel-Plugin (Parameter: name, optional verbose=1, Mehrfachwerte z. B. tag=a&tag=b)."""
 
 from __future__ import annotations
 
-from trp.contracts import TaskContext, TaskResult, trp_task
+from trp import TaskContext
 
 
-@trp_task(
-    "example",
-    description="Beispiel-Plugin als Python-Klasse (Parameter: name, optional verbose=1).",
-)
-class ExampleTask:
-    """Demonstriert ein klassenbasiertes TRP-Plugin mit Parameter- und Log-Auswertung."""
+def run(ctx: TaskContext) -> str:
+    raw_name = ctx.arg("name")
+    name = raw_name if raw_name is not None and raw_name.strip() else "Welt"
 
-    description: str = "Beispiel-Plugin als Python-Klasse (Parameter: name, optional verbose=1)."
+    if ctx.bool_arg("verbose"):
+        ctx.logger.info("[example] RawURL: %s", ctx.raw_url)
+        ctx.logger.info("[example] HostDirectory: %s", ctx.host_directory)
+        for key in sorted(ctx.values):
+            ctx.logger.info("[example] Values['%s'] = %r", key, ctx.values[key])
 
-    def execute(self, context: TaskContext) -> TaskResult:
-        raw_name = context.get_arg("name")
-        name = raw_name if raw_name is not None and raw_name.strip() else "Welt"
-        verbose = context.get_bool_arg("verbose")
-
-        if verbose:
-            context.log(f"[example] RawUrl: {context.raw_url}")
-            context.log(f"[example] HostDirectory: {context.host_directory}")
-            for key in sorted(context.arguments):
-                context.log(f"[example] Arg '{key}' = '{context.arguments[key]}'")
-
-        return TaskResult.ok(f"Hallo, {name}!")
+    return f"Hallo, {name}!"

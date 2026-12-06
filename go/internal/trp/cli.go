@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"trp-idiomatic/pkg/trpsdk"
+	"trp/pkg/trpsdk"
 )
 
 // Version beschreibt die aktuelle Version der idiomatischen Go-Variante.

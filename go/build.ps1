@@ -42,43 +42,31 @@ function Resolve-GoExecutable {
     throw "Kein go.exe gefunden. Bitte -GoExe angeben oder Go zum PATH hinzufügen."
 }
 
-function Invoke-GoBuild {
-    param(
-        [string]$GoBinary,
-        [string]$WorkDir,
-        [string]$OutFile,
-        [string]$Pkg,
-        [string]$LdFlags
-    )
-
-    & $GoBinary build -C $WorkDir -trimpath "-ldflags=$LdFlags" -o $OutFile $Pkg
-    if ($LASTEXITCODE -ne 0) {
-        throw "go build für '$Pkg' -> '$OutFile' fehlgeschlagen (Exit-Code $LASTEXITCODE)."
-    }
-}
-
 $scriptRoot = $PSScriptRoot
 $resolvedOutput = if ($OutputDir) { $OutputDir } else { Join-Path $scriptRoot "dist" }
 $tasksOutDir = Join-Path $resolvedOutput "tasks"
 $go = Resolve-GoExecutable -ExplicitPath $GoExe
 
 Write-Host "Verwende Go: $go" -ForegroundColor Cyan
-
 New-Item -ItemType Directory -Path $tasksOutDir -Force | Out-Null
 
 $prevCgo = $env:CGO_ENABLED
 try {
     $env:CGO_ENABLED = "0"
 
-    $trpOut = Join-Path $resolvedOutput "trp.exe"
-    $trpwOut = Join-Path $resolvedOutput "trpw.exe"
-    $playVideoOut = Join-Path $tasksOutDir "task.play_video.exe"
-    $exampleOut = Join-Path $tasksOutDir "task.example.exe"
+    $builds = @(
+        @{ Out = (Join-Path $resolvedOutput "trp.exe"); Pkg = "./cmd/trp"; Ld = "-s -w" },
+        @{ Out = (Join-Path $resolvedOutput "trpw.exe"); Pkg = "./cmd/trpw"; Ld = "-s -w -H=windowsgui" },
+        @{ Out = (Join-Path $tasksOutDir "task.play_video.exe"); Pkg = "./cmd/task_play_video"; Ld = "-s -w" },
+        @{ Out = (Join-Path $tasksOutDir "task.example.exe"); Pkg = "./cmd/task_example"; Ld = "-s -w" }
+    )
 
-    Invoke-GoBuild -GoBinary $go -WorkDir $scriptRoot -OutFile $trpOut -Pkg "./cmd/trp" -LdFlags "-s -w"
-    Invoke-GoBuild -GoBinary $go -WorkDir $scriptRoot -OutFile $trpwOut -Pkg "./cmd/trp" -LdFlags "-s -w -H=windowsgui -X trp/internal/ui.guiMode=true"
-    Invoke-GoBuild -GoBinary $go -WorkDir $scriptRoot -OutFile $playVideoOut -Pkg "./cmd/task_play_video" -LdFlags "-s -w"
-    Invoke-GoBuild -GoBinary $go -WorkDir $scriptRoot -OutFile $exampleOut -Pkg "./cmd/task_example" -LdFlags "-s -w"
+    foreach ($b in $builds) {
+        & $go build -C $scriptRoot -trimpath "-ldflags=$($b.Ld)" -o $b.Out $b.Pkg
+        if ($LASTEXITCODE -ne 0) {
+            throw "go build für '$($b.Pkg)' fehlgeschlagen (Exit-Code $LASTEXITCODE)."
+        }
+    }
 
     Write-Host "`nBuild erfolgreich abgeschlossen in: $resolvedOutput" -ForegroundColor Green
     Get-ChildItem -LiteralPath $resolvedOutput -File |
@@ -106,8 +94,8 @@ try {
     }
 
     Write-Host "Schnelltest:" -ForegroundColor Yellow
-    Write-Host "  `"$trpOut`" info"
-    Write-Host "  `"$trpOut`" `"trp://example?name=Steve&verbose`""
+    Write-Host "  `"$(Join-Path $resolvedOutput 'trp.exe')`" info"
+    Write-Host "  `"$(Join-Path $resolvedOutput 'trp.exe')`" `"trp://example?name=Steve&verbose&tag=go&tag=cli`""
 }
 finally {
     if ($null -eq $prevCgo) {

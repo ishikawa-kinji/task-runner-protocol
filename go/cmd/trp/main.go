@@ -1,11 +1,22 @@
 package main
 
 import (
+	"context"
 	"os"
+	"os/signal"
 
-	"trp/internal/app"
+	"trp/internal/trp"
 )
 
 func main() {
-	os.Exit(app.Run(os.Args[1:], "", ""))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	app := trp.App{
+		Presenter: trp.ConsolePresenter{
+			Out: os.Stdout,
+			Err: os.Stderr,
+		},
+	}
+	code := app.Run(ctx, os.Args[1:])
+	stop()
+	os.Exit(code)
 }
